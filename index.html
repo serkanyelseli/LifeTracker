@@ -15,7 +15,7 @@
   <meta name="apple-mobile-web-app-title" content="Life Tracker" />
   <meta name="theme-color" content="#0a0f1a" />
 
-  <link rel="stylesheet" href="styles.css?v=64" />
+  <link rel="stylesheet" href="styles.css?v=65" />
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0/dist/chartjs-plugin-datalabels.min.js"></script>
 </head>
@@ -26,7 +26,7 @@
 <header class="app-header">
   <div class="header-brand">
     <h1>Serkan Life Tracker</h1>
-    <span class="version-badge">V5.0 · build 44</span>
+    <span class="version-badge">V5.0 · build 45</span>
     <span id="liveModeBadge" style="display:none;background:#2e8b57;color:#fff;font-size:11px;font-weight:700;padding:3px 9px;border-radius:999px;margin-left:8px;letter-spacing:.04em">⚡ LIVE</span>
     <div class="sync-status" id="syncStatus">
       <span class="sync-dot" id="syncDot"></span>
@@ -399,6 +399,40 @@
     <div class="chart-grid">
       <div class="panel"><div class="panel-title">Sleep (h)</div><div class="chart-wrap"><canvas id="patSleep"></canvas></div></div>
       <div class="panel" style="background:transparent;border:none;box-shadow:none"></div>
+    </div>
+
+    <div class="panel">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:8px">
+        <div>
+          <div class="panel-title" style="margin-bottom:2px">Compliance by month</div>
+          <p style="font-size:12px;color:var(--muted)">Share of days each habit met its ★ target. Water, German and weight count only days you filled in. Tap a legend entry to hide a line.</p>
+        </div>
+        <div class="field-group" style="min-width:120px;margin-bottom:0">
+          <label>Months</label>
+          <select id="patCompMonths"><option value="12">Last 12</option><option value="24" selected>Last 24</option><option value="36">Last 36</option></select>
+        </div>
+      </div>
+      <div class="chart-wrap"><canvas id="patCompliance"></canvas></div>
+    </div>
+
+    <div class="panel">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:8px">
+        <div>
+          <div class="panel-title" style="margin-bottom:2px">What drives a good day</div>
+          <p style="font-size:12px;color:var(--muted)">Where your points go, and whether a good habit carries into the next day.</p>
+        </div>
+        <div class="field-group" style="min-width:120px;margin-bottom:0">
+          <label>Window</label>
+          <select id="patDriveDays"><option value="90">Last 90 days</option><option value="180" selected>Last 180 days</option><option value="365">Last 365 days</option></select>
+        </div>
+      </div>
+      <div class="panel-title" style="font-size:13px;margin:6px 0 2px">Where your points go</div>
+      <p style="font-size:12px;color:var(--muted);margin-bottom:6px">Points lost per day against the best case of +1 for each habit. The longest bar is where improving pays most.</p>
+      <div class="chart-wrap"><canvas id="patGap"></canvas></div>
+      <div class="panel-title" style="font-size:13px;margin:18px 0 2px">Carry-over to the next day</div>
+      <p style="font-size:12px;color:var(--muted);margin-bottom:6px">Score of the rest of the next day (without that habit's own points) after a day the habit was met vs not met, compared within the same month. Solid bar = clearly more than noise, faded ≈ = within noise. An association, not proof of cause.</p>
+      <div class="chart-wrap"><canvas id="patCarry"></canvas></div>
+      <p id="patDriveNote" style="font-size:12px;color:var(--muted);margin-top:10px"></p>
     </div>
   </section>
 
@@ -1797,6 +1831,6 @@
   <!-- ── SCORING GUIDE ── -->
 
 </main>
-<script src="app.js?v=64"></script>
+<script src="app.js?v=65"></script>
 </body>
 </html>

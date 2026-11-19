@@ -511,7 +511,8 @@ function calcNewScore(e) {
     `💪${fmt(ws,1)}`,`😴${fmt(ss,1)}`,`⚖️${fmt(wt,1)}`,`💧${fmt(wat,1)}`,
     `🇩🇪${fmt(gs,1)}`,`⭐${fmt(bs,1)}`
   ].join('  ');
-  return { total, breakdown };
+  const parts = { pray:ps, read:rs, tv:es, teeth:ts, wo:ws, sleep:ss, weight:wt, water:wat, german:gs, bm:bs };
+  return { total, breakdown, parts };
 }
 
 /* ════════════════════════════════════════════
@@ -1360,11 +1361,150 @@ function renderPatterns() {
   // Defer chart rendering so section is visible and canvases have real pixel dimensions
   setTimeout(() => {
     PATTERN_METRICS.forEach(m => renderPatternChart(m, rows));
+    renderPatternExtras();
     // Force resize after render in case dimensions were still settling
     setTimeout(() => {
       PATTERN_METRICS.forEach(m => { if (charts[m.id]) charts[m.id].resize(); });
     }, 100);
   }, 50);
+}
+
+
+/* ════════════════════════════════════════════
+   PATTERNS EXTRAS (build 45)
+   1) Compliance by month — share of days each ★ criterion was met
+   2) What drives a good day — (a) points lost per habit, (b) next-day carry-over
+════════════════════════════════════════════ */
+function weightDelta(d) {
+  const dk = parseNum(d.deltaKg);
+  if (dk !== null) return dk;
+  const w = parseNum(d.weightKg), t = parseNum(d.targetKg);
+  return (w !== null && t !== null) ? w - t : null;
+}
+const HABITS = [
+  { key:'pray',   label:'Prayers',   color:'#a78bfa', met:d=>PRAYER_PARTS.every(f=>{const v=parseNum(d[f]);return v!==null&&v>=1;}) },
+  { key:'read',   label:'Reading',   color:'#0ea5e9', met:d=>(parseNum(d.reading)??0)>=30 },
+  { key:'teeth',  label:'Teeth',     color:'#94a3b8', met:d=>(parseNum(d.teeth)??0)>=3 },
+  { key:'tv',     label:'TV+Movies', color:'#f59e0b', met:d=>((parseNum(d.tv)??0)+(parseNum(d.movies)??0))<=5 },
+  { key:'wo',     label:'Workout',   color:'#14b8a6', met:d=>(parseNum(d.workout)??0)>=30 },
+  { key:'sleep',  label:'Sleep',     color:'#e879f9', met:d=>{const s=parseNum(d.sleep);return s!==null&&s>=7&&s<=9;} },
+  { key:'water',  label:'Water',     color:'#22c55e', met:d=>(parseNum(d.water)??0)>=3,   tracked:d=>parseNum(d.water)!==null },
+  { key:'german', label:'German',    color:'#ef4444', met:d=>(parseNum(d.german)??0)>=30, tracked:d=>parseNum(d.german)!==null },
+  { key:'weight', label:'Weight',    color:'#fde047', met:d=>{const x=weightDelta(d);return x!==null&&x<1;}, tracked:d=>weightDelta(d)!==null },
+];
+function dailyRowsSorted() {
+  return getData().filter(d => d.type === 'daily' && d.date).sort((a,b) => a.date < b.date ? -1 : 1);
+}
+function isoMinusDays(iso, n) { return new Date(new Date(iso+'T00:00:00Z').getTime() - n*86400000).toISOString().slice(0,10); }
+const _chartTip = { backgroundColor:'#1a2236', borderColor:'rgba(255,255,255,0.1)', borderWidth:1, titleColor:'#e8edf5', bodyColor:'#7a8ba8' };
+
+function renderPatternCompliance() {
+  destroyChart('patCompliance');
+  const cv = document.getElementById('patCompliance'); if (!cv) return;
+  const nMonths = Number(document.getElementById('patCompMonths')?.value) || 24;
+  const byM = new Map();
+  dailyRowsSorted().forEach(d => { const k = d.date.slice(0,7); if (!byM.has(k)) byM.set(k, []); byM.get(k).push(d); });
+  const keys = [...byM.keys()].sort().slice(-nMonths);
+  if (!keys.length) return;
+  const labels = keys.map(k => MONTHS[Number(k.slice(5,7))-1] + ' ' + k.slice(2,4));
+  const datasets = HABITS.map(h => {
+    const data = keys.map(k => {
+      const xs = byM.get(k).filter(d => !h.tracked || h.tracked(d));
+      return xs.length ? Math.round(100 * xs.filter(h.met).length / xs.length) : null;
+    });
+    return lineSeries(h.label, data, h.color, { pointRadius:2, pointHoverRadius:5, borderWidth:2, tension:0.25, spanGaps:false });
+  });
+  const cfg = chartDefaults(labels, datasets);
+  cfg.options.plugins.datalabels = { display:false };
+  cfg.options.plugins.tooltip = { ..._chartTip, callbacks:{ label: c => ' ' + c.dataset.label + ': ' + (c.parsed.y != null ? c.parsed.y + '%' : '—') } };
+  cfg.options.scales.y.min = 0; cfg.options.scales.y.max = 100;
+  cfg.options.scales.y.ticks.callback = v => v + '%';
+  cfg.options.scales.x.ticks.maxTicksLimit = 14;
+  charts.patCompliance = new Chart(cv, cfg);
+}
+
+function _hbar(id, labels, values, colors, labelFn, tipFn, xOpts={}) {
+  destroyChart(id);
+  const cv = document.getElementById(id); if (!cv) return;
+  cv.parentElement.style.minHeight = (labels.length * 34 + 50) + 'px';
+  charts[id] = new Chart(cv, {
+    type:'bar',
+    data:{ labels, datasets:[{ data:values, backgroundColor:colors, borderRadius:4, borderSkipped:false }] },
+    options:{
+      indexAxis:'y', responsive:true, maintainAspectRatio:false,
+      layout:{ padding:{ right:56 } },
+      plugins:{
+        legend:{ display:false },
+        tooltip:{ ..._chartTip, callbacks:{ label: c => tipFn(c.dataIndex) } },
+        datalabels:{ color:'#cdd7ea', font:{size:11,weight:'500',family:'JetBrains Mono, monospace'},
+                     anchor:'end', align:'end', offset:2, formatter:(v,c)=>labelFn(c.dataIndex) }
+      },
+      scales:{
+        x:{ grid:{color:'rgba(255,255,255,0.04)'}, ticks:{color:'#7a8ba8',font:{size:11}}, ...xOpts },
+        y:{ grid:{display:false}, ticks:{color:'#cdd7ea',font:{size:12}} }
+      }
+    }
+  });
+}
+
+function renderPatternDrivers() {
+  const noteEl = document.getElementById('patDriveNote');
+  const win = Number(document.getElementById('patDriveDays')?.value) || 180;
+  const all = dailyRowsSorted();
+  if (all.length < 30) { destroyChart('patGap'); destroyChart('patCarry'); if (noteEl) noteEl.textContent = 'Not enough daily data yet.'; return; }
+  const cutoff = isoMinusDays(all[all.length-1].date, win-1);
+  const byDate = new Map(all.map(d => [d.date, d]));
+  const pool = all.filter(d => d.date >= cutoff).map(d => ({ d, sc: calcNewScore(d) }));
+  const TERM = { pray:'pray', read:'read', teeth:'teeth', tv:'tv', wo:'wo', sleep:'sleep', water:'water', german:'german', weight:'weight' };
+
+  /* (a) points lost per habit vs the best case (+1), tracked days only */
+  const gap = HABITS.map(h => {
+    const xs = pool.filter(p => !h.tracked || h.tracked(p.d));
+    if (xs.length < 10) return null;
+    const avg = xs.reduce((s,p) => s + p.sc.parts[TERM[h.key]], 0) / xs.length;
+    return { h, lost: 1 - avg, n: xs.length, metPct: Math.round(100 * xs.filter(p => h.met(p.d)).length / xs.length) };
+  }).filter(Boolean).sort((a,b) => b.lost - a.lost);
+  _hbar('patGap', gap.map(g => g.h.label), gap.map(g => Number(g.lost.toFixed(2))), gap.map(g => g.h.color + 'cc'),
+        i => gap[i].lost.toFixed(2),
+        i => ` ${gap[i].lost.toFixed(2)} points lost per day · target met on ${gap[i].metPct}% of ${gap[i].n} days`,
+        { min:0 });
+
+  /* (b) carry-over: yesterday met vs not -> next-day score WITHOUT that habit's own term,
+         detrended by the same-month mean so slow improvement does not look like cause */
+  const carry = HABITS.map(h => {
+    const vals = [];
+    pool.forEach(p => {
+      const prev = byDate.get(isoMinusDays(p.d.date, 1));
+      if (!prev || (h.tracked && !h.tracked(prev))) return;
+      vals.push({ m: p.d.date.slice(0,7), met: h.met(prev), v: p.sc.total - p.sc.parts[TERM[h.key]] });
+    });
+    const mm = {}; vals.forEach(x => { (mm[x.m] = mm[x.m] || []).push(x.v); });
+    const mean = a => a.reduce((s,v)=>s+v,0)/a.length;
+    const mmean = {}; Object.keys(mm).forEach(k => mmean[k] = mean(mm[k]));
+    const A = vals.filter(x => x.met).map(x => x.v - mmean[x.m]);
+    const B = vals.filter(x => !x.met).map(x => x.v - mmean[x.m]);
+    if (A.length < 10 || B.length < 10) return { h, na:true, nA:A.length, nB:B.length };
+    const va = A.reduce((s,v)=>s+(v-mean(A))**2,0)/(A.length-1), vb = B.reduce((s,v)=>s+(v-mean(B))**2,0)/(B.length-1);
+    const diff = mean(A) - mean(B), se = Math.sqrt(va/A.length + vb/B.length);
+    return { h, diff, nA:A.length, nB:B.length, sig: Math.abs(diff) > 2*se };
+  });
+  const ok = carry.filter(c => !c.na).sort((a,b) => b.diff - a.diff);
+  const lo = carry.filter(c => c.na);
+  _hbar('patCarry', ok.map(c => c.h.label), ok.map(c => Number(c.diff.toFixed(2))),
+        ok.map(c => c.h.color + (c.sig ? 'ee' : '44')),
+        i => (ok[i].diff >= 0 ? '+' : '') + ok[i].diff.toFixed(2) + (ok[i].sig ? '' : ' ≈'),
+        i => ` ${ok[i].diff >= 0 ? '+' : ''}${ok[i].diff.toFixed(2)} points on the rest of the next day (yesterday met: ${ok[i].nA} days, not met: ${ok[i].nB} days)${ok[i].sig ? '' : ' — within noise'}`);
+  if (noteEl) {
+    const sig = ok.filter(c => c.sig).map(c => c.h.label);
+    noteEl.textContent = `Window: last ${win} days (${pool.length} days with data). ` +
+      (ok.length ? (sig.length ? `Beyond noise: ${sig.join(', ')}. ` : `Every carry-over is within noise. `) : '') +
+      (lo.length ? `Too few days to judge: ${lo.map(c => c.h.label).join(', ')}.` : '');
+  }
+}
+
+function renderPatternExtras() {
+  renderPatternCompliance();
+  renderPatternDrivers();
 }
 
 function switchView(v) {
@@ -3396,6 +3536,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Patterns year selector
   document.getElementById('patternYearSelect')?.addEventListener('change', renderPatterns);
+  document.getElementById('patCompMonths')?.addEventListener('change', renderPatternCompliance);
+  document.getElementById('patDriveDays')?.addEventListener('change', renderPatternDrivers);
 
   // ── Live Sheets Mode wiring ──
   const liveToggle = document.getElementById('liveModeToggle');
