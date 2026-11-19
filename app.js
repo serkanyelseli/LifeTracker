@@ -211,6 +211,7 @@ async function loadLiveFromSheets() {
   const NUM_FIELDS_LOG = ['prayTotal','reading','tv','movies','teeth','workout','sleep','weightKg','targetKg',
     'deltaKg','water','german','nutrition','bonusMalus','newScore','score','year','month','day',
     'prayS','prayO','prayIk','prayAk','prayY','prayNf','prayT'];
+  _woCache = null;
   liveDailyData = (logResp.rows || []).map(r => {
     NUM_FIELDS_LOG.forEach(k => { if (r[k] !== null && r[k] !== undefined && r[k] !== '') r[k] = parseNum(r[k]) ?? r[k]; });
     return r;
@@ -237,7 +238,31 @@ function getData() {
 }
 
 
-function setData(d) { localStorage.setItem(STORAGE_KEY, JSON.stringify(d)); }
+function setData(d) { _woCache = null; localStorage.setItem(STORAGE_KEY, JSON.stringify(d)); }
+
+/* Rest-day rule (build 44): a 0-min workout day scores 0 instead of -0.5 when at least
+   REST_MIN_DAYS of the previous 6 calendar days had >= 30 min. Mirrors the Excel formula
+   IF(P=0; IF(COUNTIF(prev 6 rows; ">=30")>=4; 0; -0,5); ...).  Lookup is cached per data change. */
+const REST_MIN_DAYS = 4, REST_WINDOW = 6, REST_MIN_WO = 30;
+let _woCache = null;
+function _woMap() {
+  if (!_woCache) {
+    _woCache = new Map();
+    getData().forEach(d => { if (d.type === 'daily' && d.date) _woCache.set(d.date, parseNum(d.workout) ?? 0); });
+  }
+  return _woCache;
+}
+function restDayEarned(e) {
+  if (!e || !e.date || (parseNum(e.workout) ?? 0) !== 0) return false;
+  const m = _woMap(), base = new Date(e.date + 'T00:00:00Z');
+  if (isNaN(base)) return false;
+  let hits = 0;
+  for (let i = 1; i <= REST_WINDOW; i++) {
+    const k = new Date(base.getTime() - i * 86400000).toISOString().slice(0, 10);
+    if ((m.get(k) ?? 0) >= REST_MIN_WO) hits++;
+  }
+  return hits >= REST_MIN_DAYS;
+}
 
 /* ── Quota-safe writes ───────────────────────────────────────────
    Safari counts localStorage in UTF-16 (2 bytes per character) against a
@@ -464,7 +489,7 @@ function calcNewScore(e) {
   const ts = teeth>=3?1 : teeth===2?0.5 : teeth===1?0 : -0.5;
 
   const wo = num0(e.workout);
-  const ws = wo===0?-0.5 : wo<10?0 : wo<30?0.5 : 1;
+  const ws = wo===0?(restDayEarned(e)?0:-0.5) : wo<10?0 : wo<30?0.5 : 1;   // 0 min: earned rest day = 0 (4 of previous 6 days >= 30)
 
   const sv = parseNum(e.sleep);
   const ss = sv===null?0 : sv<6?-0.5 : sv<7?0 : sv<=8?1 : sv<=9?0.5 : 0;   // blank = 0 (like Excel); >9h is neutral
@@ -764,6 +789,7 @@ async function saveEntry(ev) {
     // Live mode never writes localStorage — update the in-memory copy and
     // push straight to Sheets so it's not lost when the tab closes.
     if (!getSheetId()) { toast('✗ Live mode needs the Apps Script URL saved first','err'); return; }
+    _woCache = null;
     liveDailyData = liveDailyData || [];
     const i = liveDailyData.findIndex(x=>x.type==='daily'&&x.date===e.date);
     if (i>=0) liveDailyData[i]=e; else liveDailyData.push(e);
@@ -1797,7 +1823,7 @@ function perfectDay(d) {
     { label: 'Reading',  ok: n('reading') !== null && n('reading') >= 30 },
     { label: 'Teeth',    ok: n('teeth')   !== null && n('teeth')   >= 3 },
     { label: 'TV+Movies',ok: ((n('tv') ?? 0) + (n('movies') ?? 0)) <= 5 },
-    { label: 'Workout',  ok: n('workout') !== null && n('workout') >= 30 },
+    { label: 'Workout',  ok: (n('workout') !== null && n('workout') >= 30) || restDayEarned(d) },
     { label: 'Sleep',    ok: sleep !== null && sleep >= 7 && sleep <= 9 },
   ];
   if (full) checks.push(
@@ -3386,7 +3412,7 @@ document.addEventListener('DOMContentLoaded', () => {
           ? `On — ${liveDailyData.length} daily + ${liveFinData.length} finance rows loaded (session only).`
           : 'On, but the initial load failed — tap Reload to try again.';
       } else {
-        liveDailyData = null; liveFinData = null;
+        _woCache = null; liveDailyData = null; liveFinData = null;
         liveLog.textContent = 'Off — this device stores data normally.';
       }
       renderAll(false);
