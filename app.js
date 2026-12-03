@@ -2555,6 +2555,8 @@ function renderFinDashCharts() {
   destroyChart('finDashCumul');
   const yearly = finYearlyAggregate();
   const cumulLabels = yearly.map(f => String(f.y));
+  const cumulTitle = document.getElementById('finDashCumulTitle');
+  if (cumulTitle && yearly.length) cumulTitle.textContent = `Cumulative cashflow since ${yearly[0].y} (k€)`;
   let running = 0;
   const cumulSeries = yearly.map(f => {
     const inc = (f.income??0) + (f.allowanceIncome??0);
@@ -2571,25 +2573,28 @@ function renderFinDashCharts() {
       backgroundColor: C.blue+'22',
       fill: true,
       tension: 0.3,
-      pointRadius: 4,
+      pointRadius: 3,
       pointBackgroundColor: C.blue,
       borderWidth: 2,
     }]},
     options:{
       responsive:true,
       maintainAspectRatio:false,
-      layout:{padding:{top:16}},
+      layout:{padding:{top:28,right:12}},
       plugins:{
         legend:{display:false},
         tooltip:{backgroundColor:'#1a2236',borderColor:'rgba(255,255,255,0.1)',borderWidth:1,
           titleColor:'#e8edf5',bodyColor:'#7a8ba8',
           callbacks:{label:ctx=>` Cumulative: ${fmt(ctx.parsed.y,0)} k€`}},
-        datalabels:{...valueLabel(0),align:'top',anchor:'end',offset:4,
-          display:ctx=>ctx.dataIndex===cumulSeries.length-1||ctx.dataIndex===0}
+        // Every point labelled (whole k€, no "-0"); clamp keeps the top label inside the chart.
+        datalabels:{...valueLabel(0),align:'top',anchor:'end',offset:6,clamp:true,
+          font:{size:11,weight:'600',family:'JetBrains Mono'},
+          formatter:v=>{ if(v==null||!Number.isFinite(Number(v))) return ''; const r=Math.round(v); return String(r===0?0:r); },
+          display:ctx=>ctx.dataset.data[ctx.dataIndex]!=null}
       },
       scales:{
-        x:{grid:{color:'rgba(255,255,255,0.04)'},ticks:{color:'#7a8ba8',font:{size:10}}},
-        y:{grid:{color:'rgba(255,255,255,0.04)'},ticks:{color:'#7a8ba8',font:{size:11},callback:axisTickFmt(0)},
+        x:{grid:{color:'rgba(255,255,255,0.04)'},ticks:{color:'#7a8ba8',font:{size:11},maxRotation:0}},
+        y:{beginAtZero:true,grace:'12%',grid:{color:'rgba(255,255,255,0.04)'},ticks:{color:'#7a8ba8',font:{size:11},callback:axisTickFmt(0)},
           title:{display:true,text:'k€',color:'#7a8ba8',font:{size:11}}}
       }
     }
