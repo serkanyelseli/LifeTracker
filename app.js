@@ -1778,7 +1778,7 @@ function monthlyValues(y, metric) {
   return Array.from({length:12},(_,i)=>{
     const mr = rows.filter(d=>Number(d.month)===i+1);
     if (!mr.length) return null;
-    const mo = mr.filter(d=>d.type==='monthly');
+    const mo = DAILY_ONLY_METRICS.has(metric) ? [] : mr.filter(d=>d.type==='monthly');   // Apple/nutrition metrics live on daily rows only
     const src = mo.length ? mo : mr.filter(d=>d.type==='daily');
     return avg(src.map(d => effectiveVal(d, metric)));
   });
@@ -2266,7 +2266,7 @@ function renderDashboard() {
   const y  = document.getElementById('yearSelect').value;
   const cy = document.getElementById('compareYearSelect').value;
   const compareActive = !!cy && cy !== y;
-  const wholeNumberMetrics = new Set(['workout','german','reading']);
+  const wholeNumberMetrics = new Set(['workout','german','reading','activeKcal','restKcal','kcalIn','proteinG','sleepScore']);
   const decimals = wholeNumberMetrics.has(metric) ? 0 : 1;
 
   // Monthly chart — only plot up to the last month with real data for each year
