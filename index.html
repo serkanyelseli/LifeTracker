@@ -15,7 +15,7 @@
   <meta name="apple-mobile-web-app-title" content="Life Tracker" />
   <meta name="theme-color" content="#0a0f1a" />
 
-  <link rel="stylesheet" href="styles.css?v=66" />
+  <link rel="stylesheet" href="styles.css?v=67" />
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0/dist/chartjs-plugin-datalabels.min.js"></script>
 </head>
@@ -26,7 +26,7 @@
 <header class="app-header">
   <div class="header-brand">
     <h1>Serkan Life Tracker</h1>
-    <span class="version-badge">V5.0 · build 46</span>
+    <span class="version-badge">V5.0 · build 47</span>
     <span id="liveModeBadge" style="display:none;background:#2e8b57;color:#fff;font-size:11px;font-weight:700;padding:3px 9px;border-radius:999px;margin-left:8px;letter-spacing:.04em">⚡ LIVE</span>
     <div class="sync-status" id="syncStatus">
       <span class="sync-dot" id="syncDot"></span>
@@ -130,6 +130,14 @@
           </div>
           <div class="field-group"><label>Stored New Score</label><input type="number" id="newScore" step="0.1" /></div>
 
+          <div class="field-group wide" style="margin-top:8px"><label style="color:var(--yellow)">Apple Health &amp; nutrition — Enhanced Score (from 1 Jan 2027)</label></div>
+          <div class="field-group"><label>Resting energy (kcal)</label><input type="number" id="restKcal" step="1" /></div>
+          <div class="field-group"><label>Active energy (kcal)</label><input type="number" id="activeKcal" step="1" /></div>
+          <div class="field-group"><label>Sleep Score (0–100)</label><input type="number" id="sleepScore" step="1" min="0" max="100" /></div>
+          <div class="field-group"><label>Kcal intake</label><input type="number" id="kcalIn" step="1" /></div>
+          <div class="field-group"><label>Protein (g)</label><input type="number" id="proteinG" step="1" /></div>
+          <div class="field-group"><label>Stored Enhanced Score</label><input type="number" id="enhancedScore" step="0.1" /></div>
+
           <div class="field-group wide"><label>Daily Highlights</label>
             <textarea id="highlights" placeholder="[WORK] ...&#10;[HLT] ...&#10;[STAR] ..."></textarea>
           </div>
@@ -143,9 +151,18 @@
               <span class="score-label">Calculated New Score</span>
               <span class="score-val" id="calcNewScore">—</span>
             </div>
+            <div class="score-item">
+              <span class="score-label">Stored Enhanced</span>
+              <span class="score-val" id="storedEnhanced">—</span>
+            </div>
+            <div class="score-item">
+              <span class="score-label">Calculated Enhanced</span>
+              <span class="score-val" id="calcEnhanced">—</span>
+            </div>
             <div class="score-item" style="flex:1">
               <span class="score-label">Breakdown</span>
               <span style="font-size:11px;color:var(--muted);font-family:var(--mono);line-height:1.8" id="scoreBreakdown">—</span>
+              <span style="font-size:11px;color:var(--muted);font-family:var(--mono);line-height:1.8;display:block;margin-top:4px" id="enhBreakdown"></span>
               <span style="font-size:12px;line-height:1.8;display:block;margin-top:4px" id="perfectStatus"></span>
             </div>
           </div>
@@ -398,7 +415,15 @@
     </div>
     <div class="chart-grid">
       <div class="panel"><div class="panel-title">Sleep (h)</div><div class="chart-wrap"><canvas id="patSleep"></canvas></div></div>
-      <div class="panel" style="background:transparent;border:none;box-shadow:none"></div>
+      <div class="panel"><div class="panel-title">Enhanced Score</div><div class="chart-wrap"><canvas id="patEnhanced"></canvas></div></div>
+    </div>
+    <div class="chart-grid">
+      <div class="panel"><div class="panel-title">Sleep Score</div><div class="chart-wrap"><canvas id="patSleepScore"></canvas></div></div>
+      <div class="panel"><div class="panel-title">Active energy (kcal)</div><div class="chart-wrap"><canvas id="patActive"></canvas></div></div>
+    </div>
+    <div class="chart-grid">
+      <div class="panel"><div class="panel-title">Kcal intake</div><div class="chart-wrap"><canvas id="patKcalIn"></canvas></div></div>
+      <div class="panel"><div class="panel-title">Protein (g)</div><div class="chart-wrap"><canvas id="patProtein"></canvas></div></div>
     </div>
 
     <div class="panel">
@@ -433,6 +458,21 @@
       <p style="font-size:12px;color:var(--muted);margin-bottom:6px">Score of the rest of the next day (without that habit's own points) after a day the habit was met vs not met, compared within the same month. Solid bar = clearly more than noise, faded ≈ = within noise. An association, not proof of cause.</p>
       <div class="chart-wrap"><canvas id="patCarry"></canvas></div>
       <p id="patDriveNote" style="font-size:12px;color:var(--muted);margin-top:10px"></p>
+    </div>
+
+    <div class="panel" id="patNutPanel" style="display:none">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:8px">
+        <div>
+          <div class="panel-title" style="margin-bottom:2px">Nutrition &amp; energy</div>
+          <p style="font-size:12px;color:var(--muted)">Fat-loss project: 7-day average intake against what you burn (resting + active), with the weight trend. Days without a log are skipped, never counted as zero.</p>
+        </div>
+        <div class="field-group" style="min-width:120px;margin-bottom:0">
+          <label>Window</label>
+          <select id="patNutDays"><option value="14">Last 14 days</option><option value="28" selected>Last 28 days</option><option value="56">Last 56 days</option><option value="90">Last 90 days</option></select>
+        </div>
+      </div>
+      <div class="kpi-grid" id="patNutStats"></div>
+      <div class="chart-wrap"><canvas id="patNutrition"></canvas></div>
     </div>
   </section>
 
@@ -561,6 +601,47 @@
           </div>
         </div>
 
+      </div>
+
+      <div class="panel-title" style="margin-top:28px">Enhanced Score <span style="font-size:12px;color:var(--yellow);font-weight:500">from 1 Jan 2027</span></div>
+      <p style="font-size:12px;color:var(--muted);margin-bottom:16px;line-height:1.7">Enhanced = New Score, with two terms swapped for Apple data and two nutrition terms added. Anything left blank falls back to the New Score rule (sleep, workout) or adds nothing (nutrition) — a missing log never costs points. <b>Core</b> = Enhanced without the two nutrition terms, comparable with New Score.</p>
+      <div class="guide-grid">
+        <div class="guide-card">
+          <div class="guide-header"><span class="guide-icon">🌙</span><span class="guide-name">Sleep Score</span><span class="guide-unit">replaces sleep hours</span></div>
+          <div class="guide-rows">
+            <div class="guide-row best"><span class="guide-label">Best</span><span class="guide-range">≥ 90</span><span class="guide-score">+1</span></div>
+            <div class="guide-row nominal"><span class="guide-label">Nominal</span><span class="guide-range">75 – 89</span><span class="guide-score">+0.5</span></div>
+            <div class="guide-row neutral"><span class="guide-label">Neutral</span><span class="guide-range">55 – 74</span><span class="guide-score">0</span></div>
+            <div class="guide-row worst"><span class="guide-label">Worst</span><span class="guide-range">&lt; 55</span><span class="guide-score">−0.5</span></div>
+          </div>
+        </div>
+        <div class="guide-card">
+          <div class="guide-header"><span class="guide-icon">🔥</span><span class="guide-name">Active energy</span><span class="guide-unit">replaces workout min</span></div>
+          <div class="guide-rows">
+            <div class="guide-row best"><span class="guide-label">Best</span><span class="guide-range">≥ 500 kcal</span><span class="guide-score">+1</span></div>
+            <div class="guide-row nominal"><span class="guide-label">Nominal</span><span class="guide-range">400 – 499</span><span class="guide-score">+0.5</span></div>
+            <div class="guide-row neutral"><span class="guide-label">Neutral</span><span class="guide-range">300 – 399</span><span class="guide-score">0</span></div>
+            <div class="guide-row worst"><span class="guide-label">Worst</span><span class="guide-range">&lt; 300</span><span class="guide-score">−0.5</span></div>
+          </div>
+        </div>
+        <div class="guide-card">
+          <div class="guide-header"><span class="guide-icon">🍽️</span><span class="guide-name">Kcal intake</span><span class="guide-unit">target 2100</span></div>
+          <div class="guide-rows">
+            <div class="guide-row best"><span class="guide-label">Best</span><span class="guide-range">1800 – 2100</span><span class="guide-score">+1</span></div>
+            <div class="guide-row nominal"><span class="guide-label">Nominal</span><span class="guide-range">2101 – 2300, or 1600 – 1799</span><span class="guide-score">+0.5</span></div>
+            <div class="guide-row neutral"><span class="guide-label">Neutral</span><span class="guide-range">2301 – 2500, or &lt; 1600</span><span class="guide-score">0</span></div>
+            <div class="guide-row worst"><span class="guide-label">Worst</span><span class="guide-range">&gt; 2500</span><span class="guide-score">−0.5</span></div>
+          </div>
+        </div>
+        <div class="guide-card">
+          <div class="guide-header"><span class="guide-icon">🥩</span><span class="guide-name">Protein</span><span class="guide-unit">target 120 g</span></div>
+          <div class="guide-rows">
+            <div class="guide-row best"><span class="guide-label">Best</span><span class="guide-range">≥ 120 g</span><span class="guide-score">+1</span></div>
+            <div class="guide-row nominal"><span class="guide-label">Nominal</span><span class="guide-range">100 – 119</span><span class="guide-score">+0.5</span></div>
+            <div class="guide-row neutral"><span class="guide-label">Neutral</span><span class="guide-range">80 – 99</span><span class="guide-score">0</span></div>
+            <div class="guide-row worst"><span class="guide-label">Worst</span><span class="guide-range">&lt; 80 g</span><span class="guide-score">−0.5</span></div>
+          </div>
+        </div>
       </div>
     </div>
   </section>
@@ -1831,6 +1912,6 @@
   <!-- ── SCORING GUIDE ── -->
 
 </main>
-<script src="app.js?v=66"></script>
+<script src="app.js?v=67"></script>
 </body>
 </html>

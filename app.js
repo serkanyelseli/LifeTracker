@@ -18,7 +18,7 @@ const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov
 const ENTRY_FIELDS = ['date','prayTotal','prayS','prayO','prayIk','prayAk','prayY','prayNf','prayT',
                       'reading','tv','movies','teeth','workout','sleep',
                       'weightKg','targetKg','deltaKg','water','german','nutrition','bonusMalus',
-                      'newScore','highlights'];
+                      'restKcal','activeKcal','sleepScore','kcalIn','proteinG','newScore','enhancedScore','highlights'];
 const PRAYER_PARTS = ['prayS','prayO','prayIk','prayAk','prayY','prayNf','prayT'];
 
 /* ── Finance entry — monthly, separate from daily Log ── */
@@ -210,6 +210,7 @@ async function loadLiveFromSheets() {
 
   const NUM_FIELDS_LOG = ['prayTotal','reading','tv','movies','teeth','workout','sleep','weightKg','targetKg',
     'deltaKg','water','german','nutrition','bonusMalus','newScore','score','year','month','day',
+    'restKcal','activeKcal','sleepScore','kcalIn','proteinG','enhancedScore',
     'prayS','prayO','prayIk','prayAk','prayY','prayNf','prayT'];
   _woCache = null;
   liveDailyData = (logResp.rows || []).map(r => {
@@ -431,6 +432,7 @@ function buildMap(rows) {
     date:   idxOf(top,['Date']),  day:  idxOf(top,['Day']),
     month:  idxOf(top,['Month']), year: idxOf(top,['Year']),
     score:  idxOf(top,['Classic Score','Score']), newScore: idxOf(top,['New Score']),
+    enhancedScore: idxOf(top,['Enhanced Score']),
     pS:  idxOf(sub,['S']),   pO:  idxOf(sub,['Ö','O']),
     pIk: idxOf(sub,['İk','Ik']), pAk: idxOf(sub,['Ak']),
     pY:  idxOf(sub,['Y']),   pNf: idxOf(sub,['Nf']),  pT: idxOf(sub,['T']),
@@ -441,6 +443,12 @@ function buildMap(rows) {
     fatPct:   idxOf(sub,['Fat','Fat%','FatRate','Fat %']),
     water:    idxOf(sub,['Wat']),   german:  idxOf(sub,['Ger']),
     nutrition:idxOf(sub,['Nut']),   bonusMalus: idxOf(sub,['B/M']),
+    // Apple Health / nutrition block (build 47). Old CSVs simply don't have these -> -1 -> null.
+    restKcal:   idxOf(sub,['RestKcal','Resting Energy','Resting']),
+    activeKcal: idxOf(sub,['ActKcal','Active Energy','Active']),
+    sleepScore: idxOf(sub,['SleepScore','Sleep Score']),
+    kcalIn:     idxOf(sub,['KcalIn','Kcal Intake']),
+    proteinG:   idxOf(sub,['ProteinG','Protein Intake','Protein Intae','Protein']),
   };
 }
 function g(row,i) { return i>=0 ? row[i] : ''; }
@@ -466,7 +474,10 @@ function rowToEntry(row, m) {
     german:    parseNum(g(row,m.german)),   nutrition: parseNum(g(row,m.nutrition)),
     bonusMalus:parseNum(g(row,m.bonusMalus)),
     score:     parseNum(g(row,m.score)),    newScore:  parseNum(g(row,m.newScore)),
-    highlights: row.slice(Math.max(m.newScore+1,0)).filter(Boolean).join(' | ') || '',
+    enhancedScore: parseNum(g(row,m.enhancedScore)),
+    restKcal:  parseNum(g(row,m.restKcal)), activeKcal: parseNum(g(row,m.activeKcal)),
+    sleepScore:parseNum(g(row,m.sleepScore)), kcalIn: parseNum(g(row,m.kcalIn)), proteinG: parseNum(g(row,m.proteinG)),
+    highlights: row.slice(Math.max(Math.max(m.newScore, m.enhancedScore)+1,0)).filter(Boolean).join(' | ') || '',
   };
 }
 
@@ -515,6 +526,63 @@ function calcNewScore(e) {
   return { total, breakdown, parts };
 }
 
+
+/* ════════════════════════════════════════════
+   ENHANCED SCORE  (build 47 — starts 1 Jan 2027)
+   = New Score, with two terms swapped for Apple data and two nutrition terms added:
+     • Sleep term   : Sleep Score (when entered) replaces the hours-based term
+     • Workout term : Active kcal (when entered) replaces the minutes-based term
+     • Kcal intake  : target 2100 — over costs points, far under earns nothing
+     • Protein      : target 120 g — under costs points, no upper cap
+   A blank input never costs anything: the old term stays (sleep/workout) or adds 0 (nutrition).
+   "Core" = Enhanced without the two nutrition terms (comparable with New Score).
+════════════════════════════════════════════ */
+const ENHANCED_START = '2027-01-01';
+function enhSleepTerm(v)  { return v>=90?1 : v>=75?0.5 : v>=55?0 : -0.5; }
+function enhActiveTerm(v) { return v>=500?1 : v>=400?0.5 : v>=300?0 : -0.5; }
+function enhKcalTerm(v)   { return (v>=1800&&v<=2100)?1 : ((v>2100&&v<=2300)||(v>=1600&&v<1800))?0.5 : v>2500?-0.5 : 0; }
+function enhProtTerm(v)   { return v>=120?1 : v>=100?0.5 : v>=80?0 : -0.5; }
+const _sg = v => (v>0?'+':'') + fmt(v,1);
+
+function calcEnhancedScore(e, baseTotal) {
+  const nb   = calcNewScore(e);
+  const base = (baseTotal===undefined || baseTotal===null) ? nb.total : baseTotal;
+  const ss = parseNum(e.sleepScore), ak = parseNum(e.activeKcal);
+  const ki = parseNum(e.kcalIn),     pg = parseNum(e.proteinG);
+  const sT = ss===null ? null : enhSleepTerm(ss);
+  const wT = ak===null ? null : enhActiveTerm(ak);
+  const kT = ki===null ? null : enhKcalTerm(ki);
+  const pT = pg===null ? null : enhProtTerm(pg);
+  const dS = sT===null ? 0 : sT - nb.parts.sleep;
+  const dW = wT===null ? 0 : wT - nb.parts.wo;
+  const core = base + dS + dW;
+  const nutr = (kT ?? 0) + (pT ?? 0);
+  const bits = [];
+  if (sT!==null) bits.push(`😴 score ${_sg(sT)} (was ${_sg(nb.parts.sleep)})`);
+  if (wT!==null) bits.push(`💪 active ${_sg(wT)} (was ${_sg(nb.parts.wo)})`);
+  if (kT!==null) bits.push(`🍽️ kcal ${_sg(kT)}`);
+  if (pT!==null) bits.push(`🥩 protein ${_sg(pT)}`);
+  bits.push(`core ${fmt(core,1)}`);
+  return { total: core + nutr, core, nutr, parts:{ sleep:sT, active:wT, kcal:kT, prot:pT }, text: bits.join('  ·  ') };
+}
+
+/* Enhanced value for a stored row: the Excel value wins; otherwise calculate live
+   (any day from ENHANCED_START, or any earlier day that carries Apple/nutrition data). */
+function enhancedInfo(d) {
+  if (!d) return null;
+  const ki = parseNum(d.kcalIn), pg = parseNum(d.proteinG);
+  const nutr = (ki===null?0:enhKcalTerm(ki)) + (pg===null?0:enhProtTerm(pg));
+  const stored = parseNum(d.enhancedScore);
+  if (stored !== null) return { total:stored, core:stored-nutr, nutr, stored:true };
+  if (d.type !== 'daily' || !d.date) return null;
+  const hasNew = ['sleepScore','activeKcal','kcalIn','proteinG'].some(k => parseNum(d[k]) !== null);
+  const hasRaw = d.prayTotal!=null || d.reading!=null || d.sleep!=null;
+  if (!hasRaw || !(d.date >= ENHANCED_START || hasNew)) return null;
+  const base = parseNum(d.newScore);                 // stored New Score (Excel) wins over the live one
+  const r = calcEnhancedScore(d, base);
+  return { total:r.total, core:r.core, nutr:r.nutr, stored:false };
+}
+
 /* ════════════════════════════════════════════
    FORM HELPERS
 ════════════════════════════════════════════ */
@@ -523,7 +591,8 @@ function getFormEntry() {
   ENTRY_FIELDS.forEach(f => e[f] = document.getElementById(f)?.value ?? '');
   ['prayTotal','prayS','prayO','prayIk','prayAk','prayY','prayNf','prayT',
    'reading','tv','movies','teeth','workout','sleep',
-   'weightKg','targetKg','deltaKg','water','german','nutrition','bonusMalus','newScore']
+   'weightKg','targetKg','deltaKg','water','german','nutrition','bonusMalus','newScore',
+   'restKcal','activeKcal','sleepScore','kcalIn','proteinG','enhancedScore']
     .forEach(f => e[f] = parseNum(e[f]));
   // If any prayer-part field has a value, the total is derived from the parts (source of truth).
   const partsEntered = PRAYER_PARTS.some(f => e[f] !== null);
@@ -580,6 +649,22 @@ function updatePreview() {
   el.textContent = fmt(total,1);
   el.className = 'score-val' + (total>=3?' good' : total>=0?'' : ' bad');
   document.getElementById('scoreBreakdown').textContent = breakdown;
+  // Enhanced (build 47)
+  const enhEl = document.getElementById('calcEnhanced');
+  if (enhEl) {
+    const storedEnh = parseNum(document.getElementById('enhancedScore')?.value);
+    document.getElementById('storedEnhanced').textContent = storedEnh!=null ? fmt(storedEnh,1) : '—';
+    const hasNew = ['sleepScore','activeKcal','kcalIn','proteinG'].some(k => e[k] !== null);
+    if (e.date && (e.date >= ENHANCED_START || hasNew)) {
+      const en = calcEnhancedScore(e);
+      enhEl.textContent = fmt(en.total,1);
+      enhEl.className = 'score-val' + (en.total>=3?' good' : en.total>=0?'' : ' bad');
+      document.getElementById('enhBreakdown').textContent = en.text;
+    } else {
+      enhEl.textContent = '—'; enhEl.className = 'score-val';
+      document.getElementById('enhBreakdown').textContent = 'Enhanced starts 1 Jan 2027 (or enter Apple data)';
+    }
+  }
   const ps = document.getElementById('perfectStatus');
   if (ps) {
     const p = perfectDay(e);
@@ -785,6 +870,10 @@ async function saveEntry(ev) {
   ev.preventDefault();
   const e = getFormEntry();
   if (!e.date) return toast('Please select a date','err');
+  { // fields without a form input (body fat) must survive re-saving a day
+    const prev = LIVE_MODE ? (liveDailyData||[]).find(x=>x.type==='daily'&&x.date===e.date) : findDaily(e.date);
+    if (prev && prev.fatPct != null && e.fatPct == null) e.fatPct = prev.fatPct;
+  }
 
   if (LIVE_MODE) {
     // Live mode never writes localStorage — update the in-memory copy and
@@ -1229,6 +1318,12 @@ const PATTERN_METRICS = [
   { key:'workout',   id:'patWorkout',  label:'Workout (min)',  decimals:1, color:'#14b8a6', calcScore:false },
   { key:'tvMovies',  id:'patScreen',   label:'Screen',         decimals:2, color:'#ef4444', calcScore:false },
   { key:'sleep',     id:'patSleep',    label:'Sleep (h)',      decimals:2, color:'#8b5cf6', calcScore:false },
+  // Build 47 — shown only once there is data
+  { key:'enhancedScore', id:'patEnhanced',   label:'Enhanced Score', decimals:2, color:'#f43f5e', calcScore:true, optional:true },
+  { key:'sleepScore',    id:'patSleepScore', label:'Sleep Score',    decimals:1, color:'#6366f1', calcScore:false, optional:true },
+  { key:'activeKcal',    id:'patActive',     label:'Active energy (kcal)', decimals:0, color:'#fb923c', calcScore:false, optional:true },
+  { key:'kcalIn',        id:'patKcalIn',     label:'Kcal intake',    decimals:0, color:'#eab308', calcScore:false, optional:true },
+  { key:'proteinG',      id:'patProtein',    label:'Protein (g)',    decimals:0, color:'#10b981', calcScore:false, optional:true },
 ];
 
 function ensurePatternYearSelector() {
@@ -1275,6 +1370,8 @@ function calcDowAverages(rows, metricKey, calcScore) {
     if (metricKey === 'tvMovies') {
       val = (parseNum(d.tv) ?? 0) + (parseNum(d.movies) ?? 0);
       if (d.tv == null && d.movies == null) val = null;
+    } else if (calcScore && metricKey === 'enhancedScore') {
+      const r = enhancedInfo(d); val = r ? r.total : null;
     } else if (calcScore && metricKey === 'newScore') {
       val = parseNum(d.newScore);
       if (val === null && (d.prayTotal != null || d.reading != null || d.sleep != null)) {
@@ -1296,6 +1393,7 @@ function renderPatternChart(metric, rows) {
   if (!canvas) return;
   const avgs = calcDowAverages(rows, metric.key, metric.calcScore);
   const hasData = avgs.some(v => v !== null);
+  if (metric.optional) { const pn = canvas.closest('.panel'); if (pn) pn.style.display = hasData ? '' : 'none'; }
   if (!hasData) return;
 
   // Highlight weekend bars (Sat=5, Sun=6) with slightly different opacity
@@ -1502,9 +1600,73 @@ function renderPatternDrivers() {
   }
 }
 
+
+/* ── Nutrition & energy (build 47) ─────────────────────────────── */
+const NUT_TARGET_KCAL = 2100, NUT_TARGET_PROT = 120;
+function renderPatternNutrition() {
+  const panel = document.getElementById('patNutPanel');
+  if (!panel) return;
+  destroyChart('patNutrition');
+  const rows = dailyRowsSorted();
+  if (!rows.some(d => parseNum(d.kcalIn) !== null)) { panel.style.display = 'none'; return; }
+  panel.style.display = '';
+  const win = Number(document.getElementById('patNutDays')?.value) || 28;
+  const last = rows[rows.length-1].date;
+  const from = isoMinusDays(last, win-1);
+  const byDate = new Map(rows.map(d => [d.date, d]));
+  const dates = [];
+  for (let i = win-1; i >= 0; i--) dates.push(isoMinusDays(last, i));
+  const trail = (date, fn) => {                       // trailing 7-day average over days where fn() has a value
+    const xs = [];
+    for (let k = 0; k < 7; k++) { const d = byDate.get(isoMinusDays(date, k)); const v = d ? fn(d) : null; if (v !== null && v !== undefined) xs.push(v); }
+    return xs.length ? xs.reduce((a,b)=>a+b,0)/xs.length : null;
+  };
+  const kIn   = d => { const v = parseNum(d.kcalIn); return v; };
+  const burn  = d => { const r = parseNum(d.restKcal), a = parseNum(d.activeKcal); return (r!==null && a!==null) ? r+a : null; };
+  const prot  = d => parseNum(d.proteinG);
+  const inS = dates.map(x => { const v = trail(x, kIn);  return v===null?null:Math.round(v); });
+  const buS = dates.map(x => { const v = trail(x, burn); return v===null?null:Math.round(v); });
+  const labels = dates.map(x => x.slice(8,10) + '.' + x.slice(5,7));
+  const cfg = chartDefaults(labels, [
+    lineSeries('Intake (7-day avg)', inS, '#eab308', { pointRadius:0, borderWidth:2.5, tension:0.25, spanGaps:true }),
+    lineSeries('Burn: resting + active (7-day avg)', buS, '#fb923c', { pointRadius:0, borderWidth:2.5, tension:0.25, spanGaps:true }),
+    lineSeries('Target ' + NUT_TARGET_KCAL, dates.map(()=>NUT_TARGET_KCAL), '#7a8ba8', { pointRadius:0, borderWidth:1.5, borderDash:[6,5], spanGaps:true }),
+  ]);
+  cfg.options.plugins.datalabels = { display:false };
+  cfg.options.plugins.tooltip = { ..._chartTip };
+  cfg.options.scales.x.ticks.maxTicksLimit = 10;
+  cfg.options.scales.y.grace = '8%';
+  charts.patNutrition = new Chart(document.getElementById('patNutrition'), cfg);
+
+  // Stats over the chosen window (only days that have the needed inputs)
+  const inWin = rows.filter(d => d.date >= from);
+  const avgOf = (xs) => xs.length ? xs.reduce((a,b)=>a+b,0)/xs.length : null;
+  const kList = inWin.map(kIn).filter(v => v!==null);
+  const pList = inWin.map(prot).filter(v => v!==null);
+  const balList = inWin.filter(d => kIn(d)!==null && burn(d)!==null).map(d => kIn(d) - burn(d));
+  const bal = avgOf(balList);
+  const loggedDays = inWin.filter(d => kIn(d)!==null).length;
+  const onKcal = inWin.filter(d => kIn(d)!==null && kIn(d) >= 1800 && kIn(d) <= NUT_TARGET_KCAL).length;
+  const onProt = inWin.filter(d => prot(d)!==null && prot(d) >= NUT_TARGET_PROT).length;
+  // weight trend: first 7 vs last 7 days of the window
+  const wAvg = (a, b) => avgOf(rows.filter(d => d.date >= a && d.date <= b).map(d => parseNum(d.weightKg)).filter(v => v!==null && v>0));
+  const w0 = wAvg(from, isoMinusDays(from, -6)), w1 = wAvg(isoMinusDays(last, 6), last);
+  const wDelta = (w0!==null && w1!==null && win >= 14) ? w1 - w0 : null;
+  const card = (t, v, sub) => `<div class="kpi-card"><div class="kpi-title">${t}</div><div class="kpi-value">${v}</div><div class="kpi-delta neutral">${sub}</div></div>`;
+  document.getElementById('patNutStats').innerHTML = [
+    card('Avg intake', kList.length ? fmt(avgOf(kList),0)+' kcal' : '—', `target ${NUT_TARGET_KCAL} · ${loggedDays} of ${win} days logged`),
+    card('Avg protein', pList.length ? fmt(avgOf(pList),0)+' g' : '—', `target ${NUT_TARGET_PROT} g · ${onProt} days on target`),
+    card('Days kcal on target', `${onKcal}`, `1800–${NUT_TARGET_KCAL} kcal, out of ${loggedDays} logged`),
+    card('Avg balance', bal!==null ? (bal>0?'+':'')+fmt(bal,0)+' kcal' : '—',
+         bal!==null ? `≈ ${(bal*7/7700>0?'+':'')+fmt(bal*7/7700,2)} kg fat / week (${balList.length} days with burn data)` : 'needs resting + active energy'),
+    card('Weight trend', wDelta!==null ? (wDelta>0?'+':'')+fmt(wDelta,1)+' kg' : '—', wDelta!==null ? `7-day avg, ${win} days apart` : 'needs weigh-ins and a 14+ day window'),
+  ].join('');
+}
+
 function renderPatternExtras() {
   renderPatternCompliance();
   renderPatternDrivers();
+  renderPatternNutrition();
 }
 
 function switchView(v) {
@@ -1576,6 +1738,8 @@ function effectiveVal(d, metric) {
     const fatKg = w * f / 100;
     return metric === 'fatKg' ? round3(fatKg) : round3(w - fatKg);
   }
+  if (metric === 'enhancedScore') { const r = enhancedInfo(d); return r ? r.total : null; }
+  if (metric === 'enhancedCore')  { const r = enhancedInfo(d); return r ? r.core  : null; }
   if (metric === 'newScore') {
     const stored = parseNum(d.newScore);
     if (stored !== null) return stored;
@@ -1597,8 +1761,10 @@ function effectiveVal(d, metric) {
   return d[metric] !== undefined ? parseNum(d[metric]) : null;
 }
 
+/* Apple / nutrition metrics only exist on daily rows — never aggregate them from AVG rows. */
+const DAILY_ONLY_METRICS = new Set(['enhancedScore','enhancedCore','sleepScore','activeKcal','restKcal','kcalIn','proteinG']);
 function aggregate(rows, metric) {
-  const pref = preferredRows(rows);
+  const pref = DAILY_ONLY_METRICS.has(metric) ? rows.filter(d=>d.type==='daily') : preferredRows(rows);
   const vals = pref.map(d => effectiveVal(d, metric));
   let res = avg(vals);
   if (res===null) {
@@ -1744,11 +1910,14 @@ function renderKpis() {
     ['New Score','newScore'], ['Classic Score','score'], ['Prayer','prayTotal'],
     ['Screen','tvMovies'], ['Reading','reading'],
     ['Sleep h','sleep'], ['Workout min','workout'], ['Weight kg','weightKg'],
-    ['Water L','water'], ['German min','german']
+    ['Water L','water'], ['German min','german'],
+    ['Enhanced Score','enhancedScore',true], ['Sleep Score','sleepScore',true], ['Active kcal','activeKcal',true],
+    ['Kcal intake','kcalIn',true], ['Protein g','proteinG',true]
   ];
-  document.getElementById('kpiGrid').innerHTML = METRICS.map(([label, key]) => {
+  document.getElementById('kpiGrid').innerHTML = METRICS.map(([label, key, optional]) => {
     const a = aggregate(rowsForPeriod(y), key);
     const b = compareActive ? aggregate(rowsForPeriod(cy), key) : null;
+    if (optional && a==null && b==null) return '';   // Apple/nutrition cards only once there is data
     const delta = (a!=null&&b!=null) ? a-b : null;
     const trivial = isTrivial(key, delta, b);
     const cls = trivial ? 'neutral' : deltaClass(key, delta);
@@ -1771,6 +1940,9 @@ function renderKpis() {
 ════════════════════════════════════════════ */
 const RECORD_METRICS = [
   { key:'newScore',  label:'New Score',    icon:'⭐', higher:true,  unit:'',    decimals:1 },
+  { key:'enhancedScore', label:'Enhanced Score', icon:'🚀', higher:true, unit:'', decimals:1 },
+  { key:'sleepScore', label:'Sleep Score',  icon:'🌙', higher:true,  unit:'',    decimals:0 },
+  { key:'activeKcal', label:'Active energy', icon:'🔥', higher:true, unit:'kcal', decimals:0 },
   { key:'score',     label:'Classic Score',  icon:'🏅', higher:true,  unit:'',    decimals:1 },
   { key:'prayTotal', label:'Prayer',       icon:'🤲', higher:true,  unit:'',    decimals:1 },
   { key:'reading',   label:'Reading',      icon:'📖', higher:true,  unit:'p',   decimals:0 },
@@ -2678,7 +2850,7 @@ function renderHistory() {
   const q  = document.getElementById('historySearch').value.toLowerCase();
   const tf = document.getElementById('historyTypeFilter').value;
   const cols = ['type','date','prayTotal','reading','tv','movies','teeth','workout',
-                'sleep','weightKg','water','german','nutrition','bonusMalus','newScore','highlights'];
+                'sleep','weightKg','water','german','nutrition','bonusMalus','newScore','enhancedScore','highlights'];
   const data = getData().slice().reverse()
     .filter(d=>!tf||d.type===tf)
     .filter(d=>!q||JSON.stringify(d).toLowerCase().includes(q))
@@ -2692,6 +2864,7 @@ function renderHistory() {
         if (c==='type') return `<td>${typeTag(d.type)}</td>`;
         if (c==='date') return `<td>${d.date??''}${perfectMark(d) ? ` <span class="pd-mark" title="Perfect day">${perfectMark(d)}</span>` : ''}</td>`;
         if (c==='newScore') return `<td class="${scoreClass(d[c])}">${fmt(d[c],1)}</td>`;
+        if (c==='enhancedScore') { const en = enhancedInfo(d); return `<td class="${scoreClass(en?en.total:null)}">${en?fmt(en.total,1):''}</td>`; }
         if (['sleep','weightKg','water','prayTotal'].includes(c)) return `<td>${d[c]!=null?fmt(d[c],1):''}</td>`;
         return `<td>${d[c]??''}</td>`;
       }).join('')}
@@ -2795,7 +2968,7 @@ function importFinCsvText(text) {
 const EXPORT_COLS = ['type','label','date','year','month','day','prayTotal',
   'prayS','prayO','prayIk','prayAk','prayY','prayNf','prayT',
   'reading','tv','movies','teeth','workout','sleep','weightKg','targetKg','deltaKg','water',
-  'german','nutrition','bonusMalus','newScore','highlights'];
+  'german','nutrition','bonusMalus','restKcal','activeKcal','sleepScore','kcalIn','proteinG','newScore','enhancedScore','highlights'];
 
 function exportCsv() {
   const data = getData();
@@ -2996,6 +3169,7 @@ async function pullFromSheets(fullPull = false, replaceMode = false) {
     const rows = (resp.rows || []).map(r => {
       ['prayTotal','reading','tv','movies','teeth','workout','sleep','weightKg','targetKg',
        'deltaKg','water','german','nutrition','bonusMalus','newScore','year','month','day',
+       'restKcal','activeKcal','sleepScore','kcalIn','proteinG','enhancedScore',
        'prayS','prayO','prayIk','prayAk','prayY','prayNf','prayT']
         .forEach(k => { if (r[k] !== null && r[k] !== undefined && r[k] !== '') r[k] = parseNum(r[k]) ?? r[k]; });
       return r;
@@ -3543,6 +3717,7 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('patternYearSelect')?.addEventListener('change', renderPatterns);
   document.getElementById('patCompMonths')?.addEventListener('change', renderPatternCompliance);
   document.getElementById('patDriveDays')?.addEventListener('change', renderPatternDrivers);
+  document.getElementById('patNutDays')?.addEventListener('change', renderPatternNutrition);
 
   // ── Live Sheets Mode wiring ──
   const liveToggle = document.getElementById('liveModeToggle');
