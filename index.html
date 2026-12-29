@@ -15,7 +15,7 @@
   <meta name="apple-mobile-web-app-title" content="Life Tracker" />
   <meta name="theme-color" content="#0a0f1a" />
 
-  <link rel="stylesheet" href="styles.css?v=68" />
+  <link rel="stylesheet" href="styles.css?v=69" />
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0/dist/chartjs-plugin-datalabels.min.js"></script>
 </head>
@@ -26,7 +26,7 @@
 <header class="app-header">
   <div class="header-brand">
     <h1>Serkan Life Tracker</h1>
-    <span class="version-badge">V5.0 · build 48</span>
+    <span class="version-badge">V5.0 · build 49</span>
     <span id="liveModeBadge" style="display:none;background:#2e8b57;color:#fff;font-size:11px;font-weight:700;padding:3px 9px;border-radius:999px;margin-left:8px;letter-spacing:.04em">⚡ LIVE</span>
     <div class="sync-status" id="syncStatus">
       <span class="sync-dot" id="syncDot"></span>
@@ -42,7 +42,6 @@
       <button class="nav-btn nav-more-btn" id="navMoreBtn" aria-expanded="false">More ▾</button>
       <div class="nav-more-menu" id="navMoreMenu" style="display:none">
         <button class="nav-more-item" data-view="entry">Daily Entry</button>
-        <button class="nav-more-item" data-view="finEntry">Finance Entry</button>
         <button class="nav-more-item" data-view="patterns">Patterns</button>
         <button class="nav-more-item" data-view="places">Places</button>
         <button class="nav-more-item" data-view="countries">Countries</button>
@@ -178,102 +177,9 @@
     </div>
   </section>
 
-  <!-- ── FINANCE ENTRY ── -->
-  <section id="finEntry" class="view">
-    <div class="panel">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:18px;flex-wrap:wrap;gap:10px">
-        <div>
-          <div class="panel-title">Finance Entry</div>
-          <p style="font-size:12px;color:var(--muted)">One entry per month. Select a month — existing entries load automatically.</p>
-        </div>
-        <div style="display:flex;gap:8px;align-items:center">
-          <span class="entry-status" id="finEntryStatus">Ready</span>
-          <button class="btn btn-sheets" id="pushFinToSheets" style="display:none">↑ Push to Sheets</button>
-        </div>
-      </div>
-
-      <form id="finEntryForm">
-        <div class="entry-grid">
-          <div class="field-group"><label>Month</label><input type="month" id="finMonth" required /></div>
-          <div class="field-group"><label>Income (k€)</label><input type="number" id="finIncome" step="0.001" /></div>
-          <div class="field-group"><label>Allowance Income (k€)</label><input type="number" id="finAllowanceIncome" step="0.001" /></div>
-
-          <!-- Expenses DE breakdown -->
-          <div class="field-group wide prayer-widget">
-            <div class="prayer-header" id="expDEToggle">
-              <label style="margin-bottom:0">Expenses DE total (k€)</label>
-              <button type="button" class="prayer-toggle-btn" id="expDEToggleBtn" aria-expanded="false">
-                <span id="expDEToggleIcon">▸</span> Breakdown
-              </button>
-            </div>
-            <input type="number" id="finExpDE" step="0.001" readonly />
-            <div class="prayer-breakdown" id="expDEBreakdown" style="display:none">
-              <div class="prayer-grid">
-                <div class="field-group"><label>Household</label><input type="number" class="expde-part" id="expHousehold" step="0.001" min="0" /></div>
-                <div class="field-group"><label>Family</label><input type="number" class="expde-part" id="expFamily" step="0.001" min="0" /></div>
-                <div class="field-group"><label>Potişko</label><input type="number" class="expde-part" id="expPotisko" step="0.001" min="0" /></div>
-                <div class="field-group"><label>Transport</label><input type="number" class="expde-part" id="expTransport" step="0.001" min="0" /></div>
-                <div class="field-group"><label>Grocery</label><input type="number" class="expde-part" id="expGrocery" step="0.001" min="0" /></div>
-                <div class="field-group"><label>Eat Out</label><input type="number" class="expde-part" id="expEatOut" step="0.001" min="0" /></div>
-                <div class="field-group"><label>Others</label><input type="number" class="expde-part" id="expOthers" step="0.001" min="0" /></div>
-              </div>
-              <p class="prayer-hint">All amounts in k€ (thousands of euros) · these sum into Expenses DE total above</p>
-            </div>
-          </div>
-
-          <!-- Expenses TR — enter in Turkish Lira, auto-converts to € using month's rate -->
-          <div class="field-group wide">
-            <label style="margin-bottom:6px">TR Payments (enter in ₺, converts to €)</label>
-            <div class="prayer-grid">
-              <div class="field-group">
-                <label>Mom (k₺)</label>
-                <input type="number" id="finTrMomTl" class="tr-tl-input" step="0.1" min="0" placeholder="e.g. 720" />
-              </div>
-              <div class="field-group">
-                <label>Others (k₺)</label>
-                <input type="number" id="finTrOthersTl" class="tr-tl-input" step="0.1" min="0" placeholder="e.g. 315" />
-              </div>
-            </div>
-            <div style="margin-top:8px;padding:8px 12px;background:var(--surface2);border-radius:var(--radius-sm);font-size:12px;color:var(--muted)">
-              TR Payments total: <span id="finExpTRDisplay" style="color:var(--text);font-weight:600">— k€</span>
-              <span id="finTrRateNote" style="opacity:0.7"></span>
-            </div>
-            <input type="hidden" id="finExpTR" />
-          </div>
-
-          <div class="field-group wide"><label>Notes</label><textarea id="finNotes" placeholder="Optional notes about this month..."></textarea></div>
-
-          <!-- Holdings snapshot -->
-          <div class="entry-section-title" style="grid-column:1/-1;margin-top:8px;padding-top:12px;border-top:1px solid var(--border2);font-size:12px;font-weight:600;color:var(--muted);letter-spacing:.06em;text-transform:uppercase">
-            💰 End-of-month holdings snapshot
-          </div>
-          <div class="field-group">
-            <label>€ Holdings (k€)</label>
-            <input type="number" id="finHoldingEur" step="0.001" placeholder="e.g. 71.5" />
-          </div>
-          <div class="field-group">
-            <label>TL Holdings (k₺)</label>
-            <input type="number" id="finHoldingTry" step="0.1" placeholder="e.g. 5300" />
-          </div>
-          <div class="field-group">
-            <label>EUR/TRY rate at month-end</label>
-            <input type="number" id="finEurTryRate" step="0.01" placeholder="e.g. 51.50" />
-            <span style="font-size:11px;color:var(--muted)">Auto-filled with live rate · edit for historical months</span>
-          </div>
-
-          <div class="wide actions">
-            <button type="submit" class="btn btn-primary">Save Month</button>
-            <button type="button" id="loadFinMonth" class="btn btn-secondary">Load Month</button>
-            <button type="button" id="blankFinForm" class="btn btn-secondary">Clear Form</button>
-            <button type="button" id="deleteFinMonth" class="btn btn-danger">Delete Month</button>
-          </div>
-        </div>
-      </form>
-    </div>
-  </section>
-
   <!-- ── DASHBOARD ── -->
   <section id="dashboard" class="view active">
+    <div id="todayWeek"></div>
     <div class="panel dash-controls">
       <div class="field-group"><label>Year</label><select id="yearSelect"></select></div>
       <div class="field-group"><label>Compare with</label><select id="compareYearSelect"></select></div>
@@ -289,8 +195,6 @@
           <option value="workout">Workout</option>
           <option value="weightKg">Weight</option>
           <option value="fatPct">Body fat %</option>
-          <option value="fatKg">Fat kg</option>
-          <option value="leanKg">Lean kg</option>
           <option value="water">Water</option>
           <option value="german">German</option>
           <option value="enhancedScore">Enhanced Score</option>
@@ -431,40 +335,6 @@
     <div class="chart-grid">
       <div class="panel"><div class="panel-title">Kcal intake</div><div class="chart-wrap"><canvas id="patKcalIn"></canvas></div></div>
       <div class="panel"><div class="panel-title">Protein (g)</div><div class="chart-wrap"><canvas id="patProtein"></canvas></div></div>
-    </div>
-
-    <div class="panel">
-      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:8px">
-        <div>
-          <div class="panel-title" style="margin-bottom:2px">Compliance by month</div>
-          <p style="font-size:12px;color:var(--muted)">Share of days each habit met its ★ target. Water, German and weight count only days you filled in. Tap a legend entry to hide a line.</p>
-        </div>
-        <div class="field-group" style="min-width:120px;margin-bottom:0">
-          <label>Months</label>
-          <select id="patCompMonths"><option value="12">Last 12</option><option value="24" selected>Last 24</option><option value="36">Last 36</option></select>
-        </div>
-      </div>
-      <div class="chart-wrap"><canvas id="patCompliance"></canvas></div>
-    </div>
-
-    <div class="panel">
-      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:8px">
-        <div>
-          <div class="panel-title" style="margin-bottom:2px">What drives a good day</div>
-          <p style="font-size:12px;color:var(--muted)">Where your points go, and whether a good habit carries into the next day.</p>
-        </div>
-        <div class="field-group" style="min-width:120px;margin-bottom:0">
-          <label>Window</label>
-          <select id="patDriveDays"><option value="90">Last 90 days</option><option value="180" selected>Last 180 days</option><option value="365">Last 365 days</option></select>
-        </div>
-      </div>
-      <div class="panel-title" style="font-size:13px;margin:6px 0 2px">Where your points go</div>
-      <p style="font-size:12px;color:var(--muted);margin-bottom:6px">Points lost per day against the best case of +1 for each habit. The longest bar is where improving pays most.</p>
-      <div class="chart-wrap"><canvas id="patGap"></canvas></div>
-      <div class="panel-title" style="font-size:13px;margin:18px 0 2px">Carry-over to the next day</div>
-      <p style="font-size:12px;color:var(--muted);margin-bottom:6px">Score of the rest of the next day (without that habit's own points) after a day the habit was met vs not met, compared within the same month. Solid bar = clearly more than noise, faded ≈ = within noise. An association, not proof of cause.</p>
-      <div class="chart-wrap"><canvas id="patCarry"></canvas></div>
-      <p id="patDriveNote" style="font-size:12px;color:var(--muted);margin-top:10px"></p>
     </div>
 
     <div class="panel" id="patNutPanel" style="display:none">
@@ -1919,6 +1789,6 @@
   <!-- ── SCORING GUIDE ── -->
 
 </main>
-<script src="app.js?v=68"></script>
+<script src="app.js?v=69"></script>
 </body>
 </html>

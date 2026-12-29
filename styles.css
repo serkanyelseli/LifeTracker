@@ -298,3 +298,16 @@ tbody tr:hover { background:var(--surface2); }
 /* Perfect-day marks (build 43) */
 .pd-mark { color:#f5c542; margin-left:4px; font-size:0.95em; }
 .cal-day .pd-mark { float:right; margin-left:0; }
+
+/* Today & this week (build 49) */
+.tw-panel { margin-bottom:16px; }
+.tw-head { display:flex; justify-content:space-between; align-items:flex-start; gap:16px; flex-wrap:wrap; margin-bottom:12px; }
+.tw-stamp { font-size:12px; color:var(--muted); }
+.tw-note { font-size:11px; color:var(--muted); margin-top:2px; }
+.tw-right { text-align:right; }
+.tw-big { font-family:var(--mono); font-size:26px; font-weight:500; }
+.tw-lbl { font-size:12px; color:var(--muted); }
+.tw-streak { font-size:12px; color:var(--muted); margin-top:2px; }
+.tw-streak b { color:var(--text); font-weight:600; }
+.tw-grid { margin-bottom:0; }
+@media(max-width:700px) { .tw-right { text-align:left; } }
