@@ -2013,6 +2013,63 @@ function renderTodayWeek() {
   </div>`;
 }
 
+/* ════════════════════════════════════════════
+   SCORE COMPARISON (build 50) — Classic · New · Enhanced, monthly averages
+════════════════════════════════════════════ */
+function renderScoreCompare() {
+  destroyChart('scoreCompare');
+  const cv = document.getElementById('scoreCompareChart');
+  const noteEl = document.getElementById('scoreCompareNote');
+  if (!cv) return;
+  const y = document.getElementById('yearSelect').value;
+  const yl = lastDataMonth(y);
+  const trim = arr => arr.map((v,i) => i < yl ? v : null);
+  const vals = {
+    score:         trim(monthlyValues(y, 'score')),
+    newScore:      trim(monthlyValues(y, 'newScore')),
+    enhancedScore: trim(monthlyValues(y, 'enhancedScore')),
+  };
+  const hasEnh = vals.enhancedScore.some(v => v !== null);
+  const backfill = Number(y) < 2027;
+  const noLabels = { datalabels: { display: false } };
+  const series = [
+    lineSeries('Classic', vals.score,    C.purple, noLabels),
+    lineSeries('New',     vals.newScore, C.blue,   noLabels),
+  ];
+  if (hasEnh) {
+    series.push(lineSeries(backfill ? 'Enhanced (backfilled)' : 'Enhanced', vals.enhancedScore, C.green, {
+      borderDash: backfill ? [6,4] : undefined,
+      datalabels: {
+        ...valueLabel(1), align:'top', anchor:'end', offset:4,
+        color:'#86efac',
+        display: ctx => ctx.dataset.data[ctx.dataIndex] !== null,
+      },
+    }));
+  }
+  const cfg = chartDefaults(MONTHS, series, { decimals:1 });
+  const nowMonthIdx = (y === todayISO().slice(0,4)) ? Number(todayISO().slice(5,7)) - 1 : -1;
+  cfg.options.plugins.tooltip.callbacks.afterBody = items =>
+    (items.length && items[0].dataIndex === nowMonthIdx) ? ['', 'Month in progress'] : [];
+  charts['scoreCompare'] = new Chart(cv, cfg);
+
+  // Average gap on days where both scores exist
+  if (noteEl) {
+    const d = rowsForYear(y).filter(r => r.type === 'daily').map(r => ({
+      n: effectiveVal(r, 'newScore'), c: effectiveVal(r, 'score'),
+      e: parseNum(r.sleepScore) !== null ? effectiveVal(r, 'enhancedScore') : null      // only days with a real Sleep Score, so backfilled days don't skew the gap
+    }));
+    const gap = (a, b) => { const p = d.filter(x => x[a] != null && x[b] != null); return p.length ? { g: p.reduce((t,x) => t + (x[a]-x[b]), 0)/p.length, n: p.length } : null; };
+    const ne = gap('e','n'), nc = gap('n','c');
+    const parts = [];
+    if (nc) parts.push(`New is ${fmt(Math.abs(nc.g),2)} ${nc.g>=0?'above':'below'} Classic`);
+    if (ne) parts.push(`Enhanced is ${fmt(Math.abs(ne.g),2)} ${ne.g>=0?'above':'below'} New (${ne.n} days with a Sleep Score)`);
+    let t = parts.length ? 'Average over ' + y + ': ' + parts.join(' · ') + '.' : '';
+    if (hasEnh && backfill) t += ' Enhanced before 1 Jan 2027 is backfilled from Apple energy, so it is drawn dashed.';
+    if (!hasEnh) t += ' No Enhanced data in this year.';
+    noteEl.textContent = t.trim();
+  }
+}
+
 function renderDashboard() {
   ensureYearSelectors();
   renderKpis();
@@ -2045,6 +2102,7 @@ function renderDashboard() {
     if (yAvg!=null) mSeries.push(lineSeries(`${y} avg`, new Array(12).fill(yAvg), C.yellow, {dashed:true}));
   }
   charts['monthly'] = new Chart(document.getElementById('monthlyChart'), chartDefaults(MONTHS, mSeries, {decimals}));
+  renderScoreCompare();
 
   // Yearly chart — all-time average reference line added, so you can see at a
   // glance which years sit above/below your long-term baseline for this metric.
