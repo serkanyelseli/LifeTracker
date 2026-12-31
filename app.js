@@ -2016,8 +2016,46 @@ function renderTodayWeek() {
 /* ════════════════════════════════════════════
    SCORE COMPARISON (build 50) — Classic · New · Enhanced, monthly averages
 ════════════════════════════════════════════ */
+function renderScoreCompareYears() {
+  destroyChart('scoreCompareYear');
+  const cv = document.getElementById('scoreCompareYearChart');
+  const noteEl = document.getElementById('scoreCompareYearNote');
+  if (!cv) return;
+  const ys = allYears().sort((a,b) => a-b);
+  const labels = ys.map(String);
+  const per = m => ys.map(y => aggregate(rowsForYear(y), m));
+  const vals = { score: per('score'), newScore: per('newScore'), enhancedScore: per('enhancedScore') };
+  const hasEnh = vals.enhancedScore.some(v => v !== null && v !== undefined);
+  const noLabels = { datalabels: { display: false } };
+  const series = [
+    lineSeries('Classic', vals.score,    C.purple, noLabels),
+    lineSeries('New',     vals.newScore, C.blue,   noLabels),
+  ];
+  if (hasEnh) {
+    series.push(lineSeries('Enhanced', vals.enhancedScore, C.green, {
+      segment: { borderDash: ctx => Number(labels[ctx.p1DataIndex]) < 2027 ? [6,4] : undefined },
+      datalabels: {
+        ...valueLabel(1), align:'top', anchor:'end', offset:4, color:'#86efac',
+        display: ctx => ctx.dataset.data[ctx.dataIndex] !== null && ctx.dataset.data[ctx.dataIndex] !== undefined,
+      },
+    }));
+  }
+  const cfg = chartDefaults(labels, series, { decimals:1 });
+  const nowYear = todayISO().slice(0,4);
+  cfg.options.plugins.tooltip.callbacks.afterBody = items =>
+    (items.length && labels[items[0].dataIndex] === nowYear) ? ['', 'Year in progress'] : [];
+  charts['scoreCompareYear'] = new Chart(cv, cfg);
+  if (noteEl) {
+    const first = ys.find((y,i) => vals.enhancedScore[i] != null);
+    noteEl.textContent = hasEnh
+      ? `Yearly averages since ${ys[0]}. Enhanced starts in ${first} (backfilled from Apple energy, dashed until 31 Dec 2026; solid from 2027).`
+      : `Yearly averages since ${ys[0]}.`;
+  }
+}
+
 function renderScoreCompare() {
   destroyChart('scoreCompare');
+  renderScoreCompareYears();
   const cv = document.getElementById('scoreCompareChart');
   const noteEl = document.getElementById('scoreCompareNote');
   if (!cv) return;
